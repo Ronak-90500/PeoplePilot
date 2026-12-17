@@ -8,7 +8,13 @@ export const tokenStore = {
 };
 
 // All requests go to our own backend; the Gemini key never reaches the browser.
-const api = axios.create({ baseURL: import.meta.env.VITE_API_URL || '/api', timeout: 90000 });
+// VITE_API_URL may be given with or without the trailing /api (e.g. https://my-api.onrender.com).
+const apiBase = (() => {
+  const raw = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+  if (!raw) return '/api';
+  return raw.endsWith('/api') ? raw : `${raw}/api`;
+})();
+const api = axios.create({ baseURL: apiBase, timeout: 90000 });
 
 api.interceptors.request.use((config) => {
   const t = tokenStore.get();

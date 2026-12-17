@@ -9,12 +9,26 @@ import routes from './routes/index.js';
 import { env } from './config/env.js';
 import { notFound, errorHandler } from './middleware/error.js';
 
+// CLIENT_ORIGIN is a comma-separated list. An entry may use "*" as a wildcard,
+// e.g. https://people-pilot-*.vercel.app to allow every Vercel preview deployment.
+export function corsOrigin(list) {
+  const rules = list.split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean).map((entry) =>
+    entry.includes('*')
+      ? new RegExp(`^${entry.split('*').map((p) => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[a-z0-9-]*')}$`, 'i')
+      : entry.toLowerCase());
+  return (origin, cb) => {
+    if (!origin) return cb(null, true); // same-origin, curl, health checks
+    const o = origin.toLowerCase();
+    cb(null, rules.some((r) => (typeof r === 'string' ? r === o : r.test(o))));
+  };
+}
+
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.set('etag', false); // API responses are per-user and dynamic; avoid 304s from cached ETags
   app.use(helmet());
-  app.use(cors({ origin: env.clientOrigin.split(',').map((s) => s.trim()), credentials: false }));
+  app.use(cors({ origin: corsOrigin(env.clientOrigin), credentials: false }));
   app.use(express.json({ limit: '100kb' }));
   if (env.nodeEnv === 'development') app.use(morgan('dev'));
   app.use('/api', routes);
