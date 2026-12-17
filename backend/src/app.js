@@ -28,7 +28,7 @@ export function createApp() {
   app.disable('x-powered-by');
   app.set('etag', false); // API responses are per-user and dynamic; avoid 304s from cached ETags
   app.use(helmet());
-  app.use(cors({ origin: corsOrigin(env.clientOrigin), credentials: false }));
+  app.use(cors({ origin: corsOrigin(env.clientOrigin), credentials: true }));
   app.use(express.json({ limit: '100kb' }));
   if (env.nodeEnv === 'development') app.use(morgan('dev'));
   app.use('/api', routes);
