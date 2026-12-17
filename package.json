@@ -1,0 +1,18 @@
+{
+  "name": "peoplepilot",
+  "private": true,
+  "version": "1.0.0",
+  "description": "AI-powered HR platform: policy RAG chatbot, leave management, employee management.",
+  "scripts": {
+    "install:all": "npm install && npm --prefix backend install && npm --prefix frontend install",
+    "dev": "concurrently -n api,web -c blue,magenta \"npm --prefix backend run dev\" \"npm --prefix frontend run dev\"",
+    "seed": "npm --prefix backend run seed",
+    "test": "npm --prefix backend test",
+    "build": "npm --prefix frontend run build",
+    "start": "npm --prefix backend start",
+    "create-admin": "npm --prefix backend run create-admin --"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.5"
+  }
+}
