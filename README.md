@@ -168,6 +168,8 @@ Base URL: `http://localhost:5050/api`. Authenticated routes need `Authorization:
 | DELETE | `/leaves/:id` | auth | Withdraw your own **pending** request |
 | GET | `/leaves` | HR | Query: `status`, `leaveType`, `department`, `q` (employee name), `page`, `limit` |
 | PATCH | `/leaves/:id/status` | HR | `{ status: "approved" \| "rejected", rejectionReason }` (reason required when rejecting) |
+| GET | `/leaves/rejection-reasons?leaveType=` | HR | Previously used rejection reasons (distinct, same leave type first, max 10) |
+| POST | `/ai/draft` | HR | `{ type: "leave_rejection", leaveId, details?, tone?, length? }` → `{ draft: { body }, mode }`. Only suggests text; never rejects the leave. Limit: `DRAFT_RATE_LIMIT` per minute per HR user (default 20) |
 
 ### Policies
 | Method | Path | Access | Notes |

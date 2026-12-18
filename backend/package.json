@@ -6,7 +6,7 @@
     "test": "tests"
   },
   "scripts": {
-    "test": "NODE_ENV=test node --test --test-concurrency=1 tests/",
+    "test": "NODE_ENV=test node --test --test-concurrency=1 tests/*.test.js",
     "dev": "nodemon --watch src src/server.js",
     "start": "node src/server.js",
     "seed": "node src/seed/seed.js",

@@ -1,7 +1,7 @@
 import { env } from '../../config/env.js';
 import { geminiFetch } from './geminiClient.js';
 
-export async function generateWithGemini({ system, prompt, history = [] }) {
+export async function generateWithGemini({ system, prompt, history = [], generationConfig = {} }) {
   const contents = [
     ...history.flatMap((h) => [
       { role: 'user', parts: [{ text: h.question }] },
@@ -12,7 +12,7 @@ export async function generateWithGemini({ system, prompt, history = [] }) {
   const data = await geminiFetch(`models/${env.geminiModel}:generateContent`, {
     systemInstruction: { parts: [{ text: system }] },
     contents,
-    generationConfig: { temperature: 0.2, maxOutputTokens: 4096 },
+    generationConfig: { temperature: 0.2, maxOutputTokens: 4096, ...generationConfig },
   }, { timeoutMs: 60000 });
   const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
   if (!text) {

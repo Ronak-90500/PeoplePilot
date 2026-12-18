@@ -30,6 +30,8 @@ export const listLeavesSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
+export const rejectionReasonsSchema = z.object({ leaveType: z.enum(LEAVE_TYPE_KEYS).optional() });
+
 const toUTC = (s) => new Date(`${s}T00:00:00Z`);
 const todayUTC = () => { const d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); };
 const yearRange = (y) => ({ start: new Date(Date.UTC(y, 0, 1)), end: new Date(Date.UTC(y + 1, 0, 1)) });
@@ -107,6 +109,19 @@ export const listLeaves = asyncHandler(async (req, res) => {
     LeaveRequest.countDocuments(filter),
   ]);
   res.json({ items, total, page, pages: Math.ceil(total / limit) || 1 });
+});
+
+/** Distinct reasons HR has used before: same leave type first, then most recent. */
+export const rejectionReasons = asyncHandler(async (req, res) => {
+  const { leaveType } = req.validatedQuery;
+  const rows = await LeaveRequest.aggregate([
+    { $match: { status: 'rejected', rejectionReason: { $nin: ['', null] } } },
+    { $group: { _id: '$rejectionReason', count: { $sum: 1 }, lastUsed: { $max: '$reviewedAt' }, types: { $addToSet: '$leaveType' } } },
+    { $addFields: { sameType: { $in: [leaveType || '', '$types'] } } },
+    { $sort: { sameType: -1, lastUsed: -1, _id: 1 } },
+    { $limit: 10 },
+  ]);
+  res.json({ items: rows.map((r) => ({ reason: r._id, count: r.count, lastUsed: r.lastUsed })) });
 });
 
 export const updateLeaveStatus = asyncHandler(async (req, res) => {

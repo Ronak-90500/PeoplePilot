@@ -7,6 +7,7 @@ import * as auth from '../controllers/authController.js';
 import * as emp from '../controllers/employeeController.js';
 import * as leave from '../controllers/leaveController.js';
 import * as policy from '../controllers/policyController.js';
+import * as draft from '../controllers/draftController.js';
 import * as chat from '../controllers/chatController.js';
 import * as dash from '../controllers/dashboardController.js';
 import { env } from '../config/env.js';
@@ -17,6 +18,8 @@ const isTest = env.nodeEnv === 'test';
 
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: isTest ? 10000 : 30, standardHeaders: true, legacyHeaders: false, message: { message: 'Too many attempts, please try again later' } });
 const chatLimiter = rateLimit({ windowMs: 60 * 1000, limit: isTest ? 10000 : 20, standardHeaders: true, legacyHeaders: false, message: { message: 'Too many questions, please slow down' } });
+// Keyed by user (runs after authenticate), so HR users behind one proxy don't share a limit.
+const draftLimiter = rateLimit({ windowMs: 60 * 1000, limit: isTest ? 10000 : env.draftRateLimit, keyGenerator: (req) => req.user.id, standardHeaders: true, legacyHeaders: false, message: { message: 'Too many drafts, please wait a minute' } });
 
 router.get('/health', (_req, res) => res.json({ status: 'ok' }));
 
@@ -39,6 +42,7 @@ router.get('/leaves/types', authenticate, leave.getLeaveTypes);
 router.get('/leaves/my', authenticate, leave.myLeaves);
 router.post('/leaves', authenticate, validate(leave.createLeaveSchema), leave.createLeave);
 router.get('/leaves', ...hrOnly, validate(leave.listLeavesSchema, 'query'), leave.listLeaves);
+router.get('/leaves/rejection-reasons', ...hrOnly, validate(leave.rejectionReasonsSchema, 'query'), leave.rejectionReasons);
 router.patch('/leaves/:id/status', ...hrOnly, objectIdParam, validate(leave.updateStatusSchema), leave.updateLeaveStatus);
 router.delete('/leaves/:id', authenticate, objectIdParam, leave.cancelLeave);
 
@@ -55,6 +59,9 @@ router.get('/chat/status', authenticate, chat.status);
 router.post('/chat', authenticate, chatLimiter, validate(chat.chatSchema), chat.ask);
 router.get('/chat/history', authenticate, chat.history);
 router.delete('/chat/history', authenticate, chat.clearHistory);
+
+// AI drafts (HR only)
+router.post('/ai/draft', ...hrOnly, draftLimiter, validate(draft.draftSchema), draft.createDraft);
 
 // Dashboards
 router.get('/dashboard/hr', ...hrOnly, dash.hrDashboard);

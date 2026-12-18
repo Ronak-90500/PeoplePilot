@@ -8,6 +8,8 @@ export class ApiError extends Error {
   static unauthorized(msg = 'Authentication required') { return new ApiError(401, msg); }
   static forbidden(msg = 'You do not have permission to perform this action') { return new ApiError(403, msg); }
   static notFound(msg = 'Resource not found') { return new ApiError(404, msg); }
+  /** A 5xx whose message is safe to show to users, even in production. */
+  static upstream(status, msg) { return Object.assign(new ApiError(status, msg), { expose: true }); }
   static conflict(msg) { return new ApiError(409, msg); }
 }
 

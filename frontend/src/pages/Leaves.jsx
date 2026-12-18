@@ -1,18 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { CalendarDays, CalendarPlus, Check, Search, Undo2, X } from 'lucide-react';
-import { leaveApi } from '../api/services';
+import { Award, Baby, CalendarDays, CalendarPlus, Check, Coffee, HeartHandshake, History, Search, Sparkles, Thermometer, Undo2, Wallet, X } from 'lucide-react';
+import { draftApi, leaveApi } from '../api/services';
 import { errorMessage } from '../api/client';
 import { useAsync, useDebounced } from '../hooks/useAsync';
 import { useAuth } from '../context/AuthContext';
 import { Avatar, Card, PageHeader, Tabs } from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import Modal, { ConfirmDialog } from '../components/ui/Modal';
-import { Field, Input, Select, Textarea } from '../components/ui/Field';
-import { StatusBadge } from '../components/ui/Badge';
+import Dropdown from '../components/ui/Dropdown';
+import { Field, Input, Textarea } from '../components/ui/Field';
+import Badge, { StatusBadge } from '../components/ui/Badge';
 import { EmptyState, ErrorState, PageLoader } from '../components/ui/States';
 import { daysBetween, DEPARTMENTS, fmtDate, LEAVE_LABELS, todayISO } from '../utils/format';
+
+const LEAVE_ICONS = { casual: Coffee, sick: Thermometer, earned: Award, maternity: Baby, paternity: HeartHandshake, unpaid: Wallet };
 
 /* ------------------------------ Apply modal ------------------------------ */
 function ApplyLeaveModal({ open, onClose, onCreated, balances }) {
@@ -61,7 +64,11 @@ function ApplyLeaveModal({ open, onClose, onCreated, balances }) {
       <form onSubmit={submit} className="space-y-4" noValidate>
         {errors.form && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{errors.form}</div>}
         <Field label="Leave type" hint={bal ? `${bal.remaining} of ${bal.allocated} days remaining this year` : undefined}>
-          <Select value={form.leaveType} onChange={set('leaveType')}>{Object.entries(LEAVE_LABELS).map(([k, v]) => <option key={k} value={k}>{v} leave</option>)}</Select>
+          <Dropdown label="Leave type" value={form.leaveType} onChange={(leaveType) => setForm((f) => ({ ...f, leaveType }))}
+            options={Object.entries(LEAVE_LABELS).map(([k, v]) => {
+              const b = balances?.find((x) => x.type === k);
+              return { value: k, label: `${v} leave`, icon: LEAVE_ICONS[k], hint: b && `${Math.max(0, b.remaining)} days left` };
+            })} />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Start date" error={errors.startDate}><Input type="date" min={todayISO()} value={form.startDate} onChange={set('startDate')} /></Field>
@@ -144,6 +151,71 @@ function MyLeaves() {
   );
 }
 
+/* ------------------------------ Reject modal ------------------------------ */
+function RejectModal({ leave, busy, onClose, onReject }) {
+  const [reason, setReason] = useState('');
+  const [drafting, setDrafting] = useState(false);
+  const [draftError, setDraftError] = useState('');
+  const [draft, setDraft] = useState(null); // { text, notes, mode } of the last AI draft
+  const [previous, setPrevious] = useState(null); // text to restore with Undo
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const history = useAsync(() => leaveApi.rejectionReasons(leave.leaveType), [leave.leaveType]);
+
+  const replaceReason = (text) => { setPrevious(reason); setReason(text); };
+
+  const generate = async () => {
+    // When regenerating an unedited draft, reuse HR's original notes instead of the AI's own text.
+    const notes = draft && reason === draft.text ? draft.notes : reason.trim();
+    setDrafting(true); setDraftError('');
+    try {
+      const res = await draftApi.create({ type: 'leave_rejection', leaveId: leave._id, details: notes });
+      if (!mounted.current) return;
+      setDraft({ text: res.draft.body, notes, mode: res.mode });
+      replaceReason(res.draft.body);
+    } catch (err) {
+      if (mounted.current) setDraftError(errorMessage(err));
+    } finally {
+      if (mounted.current) setDrafting(false);
+    }
+  };
+
+  const isDraft = draft && reason === draft.text;
+  return (
+    <Modal open onClose={onClose} title="Reject leave request"
+      description={`${leave.employeeId?.name || 'Deleted user'} · ${LEAVE_LABELS[leave.leaveType]} · ${fmtDate(leave.startDate)} – ${fmtDate(leave.endDate)}`}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" disabled={reason.trim().length < 3 || drafting} loading={busy} onClick={() => onReject(reason.trim())}>Reject request</Button></>}>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <span className="flex items-center gap-2 text-sm font-medium text-slate-700">Reason for rejection{draft?.mode === 'demo' && <Badge tone="amber">Demo mode</Badge>}</span>
+        <div className="flex gap-1">
+          {previous !== null && !drafting && <Button size="sm" variant="ghost" icon={Undo2} onClick={() => { setReason(previous); setPrevious(null); }}>Undo</Button>}
+          <Button size="sm" variant="secondary" icon={Sparkles} loading={drafting} disabled={busy} onClick={generate}>{drafting ? 'Writing…' : isDraft ? 'Regenerate' : 'Write with AI'}</Button>
+        </div>
+      </div>
+      <Field error={draftError} hint="Optional: type a few keywords first, e.g. “low staffing”. Check the text before you reject; the employee will see it.">
+        <Textarea aria-label="Reason for rejection" rows={5} value={reason} disabled={drafting} onChange={(e) => setReason(e.target.value)} maxLength={500} autoFocus placeholder="Click “Write with AI”, pick a previous reason, or type your own" />
+      </Field>
+      <div className="mt-4">
+        <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-slate-500"><History className="h-3.5 w-3.5" />Previous reasons</p>
+        {history.loading ? <p className="text-xs text-slate-400">Loading…</p>
+          : history.error ? <p className="text-xs text-red-600">{history.error}</p>
+            : history.data.items.length === 0 ? <p className="text-xs text-slate-400">No previous reasons yet. Reasons you use will appear here.</p>
+              : (
+                <ul className="max-h-44 space-y-1.5 overflow-y-auto">
+                  {history.data.items.map((h) => (
+                    <li key={h.reason}>
+                      <button type="button" disabled={drafting} onClick={() => replaceReason(h.reason)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-left text-sm text-slate-700 hover:border-brand-300 hover:bg-brand-50 disabled:opacity-60">
+                        {h.reason}{h.count > 1 && <span className="ml-2 text-xs text-slate-400">used {h.count} times</span>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+      </div>
+    </Modal>
+  );
+}
+
 /* ------------------------------ HR review view ------------------------------ */
 function AllRequests() {
   const { user } = useAuth();
@@ -154,7 +226,6 @@ function AllRequests() {
   const [page, setPage] = useState(1);
   const dq = useDebounced(q);
   const [reject, setReject] = useState(null);
-  const [reason, setReason] = useState('');
   const [busyId, setBusyId] = useState(null);
 
   useEffect(() => setPage(1), [status, leaveType, department, dq]);
@@ -168,7 +239,7 @@ function AllRequests() {
     try {
       await leaveApi.setStatus(leave._id, { status: newStatus, ...(rejectionReason ? { rejectionReason } : {}) });
       toast.success(`Request ${newStatus}`);
-      setReject(null); setReason('');
+      setReject(null);
       reload({ silent: true });
     } catch (err) { toast.error(errorMessage(err)); } finally { setBusyId(null); }
   };
@@ -208,7 +279,7 @@ function AllRequests() {
                         {l.status === 'pending' && (own ? <p className="text-right text-xs text-slate-400">Your own request</p> : (
                           <div className="flex justify-end gap-2">
                             <Button size="sm" variant="success" icon={Check} loading={busyId === l._id} onClick={() => review(l, 'approved')}>Approve</Button>
-                            <Button size="sm" variant="secondary" icon={X} disabled={busyId === l._id} onClick={() => { setReject(l); setReason(''); }}>Reject</Button>
+                            <Button size="sm" variant="secondary" icon={X} disabled={busyId === l._id} onClick={() => setReject(l)}>Reject</Button>
                           </div>
                         ))}
                       </td>
@@ -227,13 +298,9 @@ function AllRequests() {
         )}
       </Card>
 
-      <Modal open={!!reject} onClose={() => setReject(null)} title="Reject leave request" size="sm"
-        description={reject ? `${reject.employeeId?.name} · ${LEAVE_LABELS[reject.leaveType]} · ${fmtDate(reject.startDate)} – ${fmtDate(reject.endDate)}` : ''}
-        footer={<><Button variant="secondary" onClick={() => setReject(null)}>Cancel</Button><Button variant="danger" disabled={reason.trim().length < 3} loading={busyId === reject?._id} onClick={() => review(reject, 'rejected', reason.trim())}>Reject request</Button></>}>
-        <Field label="Reason for rejection" hint="The employee will see this message.">
-          <Textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} autoFocus placeholder="e.g. Team is at minimum staffing that week" />
-        </Field>
-      </Modal>
+      {reject && (
+        <RejectModal key={reject._id} leave={reject} busy={busyId === reject._id} onClose={() => setReject(null)} onReject={(reason) => review(reject, 'rejected', reason)} />
+      )}
     </>
   );
 }

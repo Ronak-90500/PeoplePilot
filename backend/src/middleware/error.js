@@ -31,7 +31,7 @@ export const errorHandler = (err, _req, res, _next) => {
 
   if (status >= 500) {
     console.error('[error]', err);
-    if (env.nodeEnv === 'production') message = 'Internal server error';
+    if (env.nodeEnv === 'production' && !err.expose) message = 'Internal server error';
   }
   res.status(status).json({ message, ...(details ? { details } : {}) });
 };

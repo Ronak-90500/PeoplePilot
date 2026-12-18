@@ -25,6 +25,7 @@ export const env = {
   geminiEmbeddingModel: process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-001',
   uploadDir: process.env.UPLOAD_DIR || 'uploads',
   maxUploadMb: Number(process.env.MAX_UPLOAD_MB || 10),
+  draftRateLimit: Number(process.env.DRAFT_RATE_LIMIT || 20), // AI drafts per minute, per HR user
   ragTopK: Number(process.env.RAG_TOP_K || 4),
 };
 

@@ -9,7 +9,9 @@ export const tokenStore = {
 
 // All requests go to our own backend; the Gemini key never reaches the browser.
 // VITE_API_URL may be given with or without the trailing /api (e.g. https://my-api.onrender.com).
+// `npm run dev` always uses /api, which Vite proxies to the backend (see vite.config.js), so there is no CORS locally.
 const apiBase = (() => {
+  if (import.meta.env.DEV) return '/api';
   const raw = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
   if (!raw) return '/api';
   return raw.endsWith('/api') ? raw : `${raw}/api`;

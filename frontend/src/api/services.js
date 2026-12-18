@@ -24,6 +24,11 @@ export const leaveApi = {
   list: (params) => d(api.get('/leaves', { params })),
   setStatus: (id, body) => d(api.patch(`/leaves/${id}/status`, body)),
   cancel: (id) => d(api.delete(`/leaves/${id}`)),
+  rejectionReasons: (leaveType) => d(api.get('/leaves/rejection-reasons', { params: { leaveType } })),
+};
+
+export const draftApi = {
+  create: (body) => d(api.post('/ai/draft', body)),
 };
 
 export const policyApi = {
